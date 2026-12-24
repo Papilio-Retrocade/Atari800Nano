@@ -52,10 +52,6 @@
         <listentry label="On" value="0"/>
         <listentry label="Off" value="1"/>
       </list>
-      <list label="Video:" id="P" default="0">
-        <listentry label="NTSC" value="0"/>
-        <listentry label="PAL" value="1"/>
-      </list>
       <list label="Scanlines:" id="C" default="0">
         <listentry label="Off" value="0"/>
         <listentry label="25%" value="1"/>
@@ -72,8 +68,8 @@
       </list>
     </menu>
     <menu label="System ROMs">
-      <fileselector label="OS ROM" ext="rom;bin" index="6" dir="/roms/atari800" action="cold_hide"/>
-      <fileselector label="BASIC ROM" ext="rom;bin" index="7" dir="/roms/atari800" action="cold_hide"/>
+      <image label="OS ROM" index="0" ext="rom;bin" none_str="&lt;built-in&gt;" none_icn="003c7e3c7e3c7e3c" default="/roms/altirraos-xl.rom" action="cold_hide"/>
+      <image label="BASIC ROM" index="1" ext="rom;bin" none_str="&lt;built-in&gt;" none_icn="003c7e3c7e3c7e3c" default="/roms/atbasic.rom" action="cold_hide"/>
     </menu>
     <button label="Reset" action="reset_hide"/>
     <button label="Cold start" action="cold_hide"/>

@@ -128,15 +128,15 @@ always @(posedge clk) begin
    end
 end
    
-wire [7:0] hpix  = hcnt-hstart;  // horizontal pixel position inside OSD   
-wire [7:0] hpixD = hpix+1;       // latch byte one pixel in advance
-wire [6:0] vpix  = vcnt-vstart;  // vertical pixel position inside OSD   
+wire [8:0] hpix  = hcnt-hstart;  // horizontal pixel position inside OSD   
+wire [8:0] hpixD = hpix+1;       // latch byte one pixel in advance
+wire [7:0] vpix  = vcnt-vstart;  // vertical pixel position inside OSD   
 
 reg [7:0] buffer_byte;
-assign osd_pix = buffer_byte[vpix[3:1]];
+assign osd_pix = buffer_byte[vpix[4:2]];   // SCALE 4: pixel = coordinate / 4
 
 always @(posedge clk)
-   buffer_byte <= buffer[{ vpix[6:4], hpixD[7:1] }];
+   buffer_byte <= buffer[{ vpix[7:5], hpixD[8:2] }];
    
 assign osd_pix_col = 6'd63;
 

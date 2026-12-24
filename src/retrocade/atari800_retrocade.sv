@@ -140,18 +140,23 @@ wire        sd_busy, sd_done, sd_outen;
 wire [8:0]  sd_outaddr;
 wire [7:0]  sd_outbyte;
 
-// ROM loader requests (stage A: only the ROM sources use the card)
-wire [7:0]  ld_rd;
-wire [31:0] ld_lba;
-assign sd_rd  = ld_rd;
-assign sd_lba = ld_lba;
+// disk/cart/XEX sector reads are added in a later stage; the ROM images arrive through the upload FIFO
+assign sd_rd  = 8'd0;
+assign sd_lba = 32'd0;
 
-sd_card #(.CLK_DIV(3'd1)) sd_card_inst (
+wire        rom_sel_strobe, rom_accepted, rom_data_avail, rom_data_strobe;
+wire [2:0]  rom_selected;
+wire [7:0]  rom_data;
+
+sd_card #(.CLK_DIV(3'd1), .IMAGE_FIFO_BITS(9)) sd_card_inst (
     .rstn(core_resetn_pre), .clk(clk_core),
     .sdclk(sdclk), .sdcmd(sdcmd), .sddat(sddat),
     .data_strobe(mcu_sdc_strobe), .data_start(mcu_start), .data_in(mcu_data_out), .data_out(sdc_data_out),
     .irq(sdc_int), .iack(int_ack[3]),
     .image_size(sd_img_size), .image_mounted(sd_img_mounted),
+    .rom_image_selection_strobe(rom_sel_strobe), .rom_image_selected(rom_selected),
+    .rom_image_accepted(rom_accepted), .rom_image_data_available(rom_data_avail),
+    .rom_image_data(rom_data), .rom_image_data_strobe(rom_data_strobe),
     .rstart(sd_rd), .wstart(sd_wr), .rsector(sd_lba), .rsrc(sd_rsrc), .rbusy(sd_busy), .rdone(sd_done),
     .inbyte(8'd0), .outen(sd_outen), .outaddr(sd_outaddr), .outbyte(sd_outbyte)
 );
@@ -204,9 +209,8 @@ assign core_sdram_do = sdram_data_out;
 
 atari_rom_loader loader (
     .clk(clk_core), .resetn(hw_reset_n && sdram_client_n),
-    .image_mounted(sd_img_mounted), .image_size(sd_img_size),
-    .sd_rd(ld_rd), .sd_sector(ld_lba), .sd_busy(sd_busy), .sd_done(sd_done),
-    .sd_outen(sd_outen), .sd_outaddr(sd_outaddr), .sd_outdata(sd_outbyte),
+    .sel_strobe(rom_sel_strobe), .sel_index(rom_selected), .image_size(sd_img_size), .accepted(rom_accepted),
+    .data_available(rom_data_avail), .data(rom_data), .data_strobe(rom_data_strobe),
     .ram_req(ld_req), .ram_addr(ld_ram_addr), .ram_data(ld_ram_data), .ram_complete(sdram_complete),
     .loading(rom_loading), .os_override(os_override), .basic_override(basic_override)
 );
