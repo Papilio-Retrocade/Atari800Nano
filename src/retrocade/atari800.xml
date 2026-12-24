@@ -1,0 +1,81 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Atari 800XL / 5200 for the Papilio Retrocade -->
+<config name="Atari800" version="0">
+  <actions>
+    <action name="init">
+      <set id="R" value="3"/>
+    </action>
+    <action name="ready">
+      <set id="R" value="0"/>
+    </action>
+    <action name="reset">
+      <set id="R" value="1"/>
+      <delay ms="10"/>
+      <set id="R" value="0"/>
+    </action>
+    <action name="cold">
+      <set id="R" value="3"/>
+      <delay ms="10"/>
+      <set id="R" value="0"/>
+    </action>
+    <action name="reset_hide">
+      <link action="reset"/>
+      <hide/>
+    </action>
+    <action name="cold_hide">
+      <link action="cold"/>
+      <hide/>
+    </action>
+    <action name="hide">
+      <hide/>
+    </action>
+  </actions>
+
+  <menu label="Atari 800XL">
+    <fileselector label="Disk D1" ext="atr;xfd" index="0" dir="/roms/atari800" action="cold_hide"/>
+    <fileselector label="Disk D2" ext="atr;xfd" index="1" dir="/roms/atari800"/>
+    <fileselector label="Disk D3" ext="atr;xfd" index="2" dir="/roms/atari800"/>
+    <fileselector label="Disk D4" ext="atr;xfd" index="3" dir="/roms/atari800"/>
+    <fileselector label="Cartridge" ext="car;rom" index="4" dir="/roms/atari800" action="cold_hide"/>
+    <fileselector label="XEX program" ext="xex" index="5" dir="/roms/atari800" action="cold_hide"/>
+    <menu label="Settings">
+      <list label="Memory:" id="M" default="1">
+        <listentry label="64 KB" value="0"/>
+        <listentry label="128 KB" value="1"/>
+        <listentry label="320 KB" value="2"/>
+        <listentry label="320 KB Rambo" value="3"/>
+        <listentry label="576 KB" value="4"/>
+        <listentry label="576 KB Rambo" value="5"/>
+        <listentry label="1088 KB" value="6"/>
+      </list>
+      <list label="BASIC:" id="B" default="0">
+        <listentry label="On" value="0"/>
+        <listentry label="Off" value="1"/>
+      </list>
+      <list label="Video:" id="P" default="0">
+        <listentry label="NTSC" value="0"/>
+        <listentry label="PAL" value="1"/>
+      </list>
+      <list label="Scanlines:" id="C" default="0">
+        <listentry label="Off" value="0"/>
+        <listentry label="25%" value="1"/>
+        <listentry label="50%" value="2"/>
+        <listentry label="100%" value="3"/>
+      </list>
+      <list label="Stereo:" id="S" default="0">
+        <listentry label="Off" value="0"/>
+        <listentry label="Dual POKEY" value="1"/>
+      </list>
+      <list label="Swap pads:" id="J" default="0">
+        <listentry label="No" value="0"/>
+        <listentry label="Yes" value="1"/>
+      </list>
+    </menu>
+    <menu label="System ROMs">
+      <fileselector label="OS ROM" ext="rom;bin" index="6" dir="/roms/atari800" action="cold_hide"/>
+      <fileselector label="BASIC ROM" ext="rom;bin" index="7" dir="/roms/atari800" action="cold_hide"/>
+    </menu>
+    <button label="Reset" action="reset_hide"/>
+    <button label="Cold start" action="cold_hide"/>
+  </menu>
+</config>
