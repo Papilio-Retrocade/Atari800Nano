@@ -1,0 +1,17 @@
+{
+  "id": "atari800xl",
+  "name": "Atari 800XL",
+  "repo": "Papilio-Retrocade/Atari800Nano",
+  "tagPattern": "v*-retrocade",
+  "assetPattern": "atari800-retrocade*.bin",
+  "companion": { "coreId": 0, "xmlName": "Atari800" },
+  "romDir": "atari800",
+  "games": [
+    { "ext": "atr", "kind": "disk", "label": "Disk image" },
+    { "ext": "xex", "kind": "xex", "label": "XEX program" },
+    { "ext": "rom", "kind": "cart", "label": "Cartridge" }
+  ],
+  "bios": [],
+  "license": "Non-commercial (Mark Watson, Atari800Core)",
+  "preinstall": false
+}

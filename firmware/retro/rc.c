@@ -141,7 +141,11 @@ static uint8_t  sio_sector_buf[256];
 static uint8_t  sio_cmd_buf[5];
 static uint8_t  pbi_on, pbi_done;
 static uint32_t dbgw;
+#ifdef RC_DEBUG
 #define DBG(b) do { dbgw |= (b); reg_dbg = dbgw; } while (0)
+#else
+#define DBG(b) do { } while (0)
+#endif
 static uint16_t dbg_reads, dbg_writes, dbg_errors;
 static uint16_t dbg_pcmd, dbg_psec, dbg_pres;
 static uint16_t dbg_mnt, dbg_cmd, dbg_last, dbg_pbi;
@@ -524,6 +528,7 @@ static void sio_poll_hwcapture(void) {
 
 
 // ── debug line on the Atari screen (hex digits written into screen memory) ─────────────────────────
+#ifdef RC_DEBUG
 static void dbg_show(void) {
     static uint32_t last, beat;
     if (millis() - last < 250) return;
@@ -547,6 +552,7 @@ static void dbg_show(void) {
         *(volatile uint8_t *)(p++) = 0;
     }
 }
+#endif
 
 // The PBI disk: the 6502 asks for a sector by flipping $D1FE, we answer inside the PBI ROM.
 #define PBI_ROM_BYTES 0x800
@@ -653,7 +659,9 @@ int main(void) {
     for (;;) {
         sio_poll();
         handle_mounts();
+#ifdef RC_DEBUG
         dbg_show();
+#endif
         if (reg_core_ctl & 4) cold_boot(false);       // the menu's "Cold start"
     }
 }

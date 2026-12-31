@@ -488,7 +488,7 @@ always @(posedge clk_pix) begin
     if (dbde_q && !hdmi_de) dby <= dby + 12'd1;
     if (dbvs_q != hdmi_vs) dby <= 12'd0;
 end
-wire       dbox_on = hdmi_de && dby < 12'd16 && dbx < 12'd512 && dbx[3:0] != 4'd15 && dby[3:0] != 4'd15;
+wire       dbox_on = `ifdef RC_DEBUG_BOXES hdmi_de && dby < 12'd16 && dbx < 12'd512 && dbx[3:0] != 4'd15 && dby[3:0] != 4'd15 `else 1'b0 `endif;
 wire       dbox_bit = rv_dbg[dbx[8:4]];
 
 // hs/vs/de follow the pixels through the OSD (its output is registered): align them with one register
