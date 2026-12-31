@@ -77,13 +77,14 @@ static void delay_ms(uint32_t ms) {
 
 // ── Companion SD sector interface ───────────────────────────────────────────────────────────
 // sd_xfer: one 512 byte sector of mounted image `src`. Returns 0 or -1 (timeout).
+static uint16_t dbg_imgerr;
 static int sd_xfer(int src, uint32_t sector, int write) {
     reg_sd_sector = sector;
     reg_sd_cmd = (uint32_t)src | (write ? 0x200u : 0x100u);
     uint32_t t0 = millis();
     for (;;) {
         if (reg_sd_stat & 2) return 0;
-        if (millis() - t0 > 3000) { reg_sd_stat = 0; return -1; }     // write clears a stuck request
+        if (millis() - t0 > 3000) { reg_sd_stat = 0; dbg_imgerr++; return -1; }     // write clears a stuck request
     }
 }
 
@@ -139,6 +140,7 @@ static uint8_t  sio_sector_buf[256];
 static uint8_t  sio_cmd_buf[5];
 static uint8_t  pbi_on, pbi_done;
 static uint16_t dbg_reads, dbg_writes, dbg_errors;
+static uint16_t dbg_mnt, dbg_cmd, dbg_last, dbg_pbi;
 
 static int mount_atr(int slot) {
     atr_mounted[slot] = false;
@@ -503,8 +505,32 @@ static void sio_poll_hwcapture(void) {
     sio_cmd_buf[4] = b & 0xff;
     reg_siocmd_b = 0;
     while (!sio_rx_empty()) (void)reg_sio_rx;
+    dbg_cmd++; dbg_last = (sio_cmd_buf[0] << 8) | sio_cmd_buf[1];
     sio_process_command();
     while (!sio_rx_empty()) (void)reg_sio_rx;
+}
+
+
+// ── debug line on the Atari screen (hex digits written into screen memory) ─────────────────────────
+static void dbg_show(void) {
+    static uint32_t last, beat;
+    if (millis() - last < 250) return;
+    last = millis();
+    if (!core_running()) return;
+    uint16_t savmsc = *(volatile uint8_t *)(ATARI_RAM + 0x58) | (*(volatile uint8_t *)(ATARI_RAM + 0x59) << 8);
+    if (savmsc < 0x600) return;
+    uint16_t v[12] = { (uint16_t)beat++, (uint16_t)(reg_core_ctl & 7), dbg_mnt, (uint16_t)atr_mounted[0], (uint16_t)(img_size[0] >> 8),
+                       dbg_cmd, dbg_last, dbg_pbi, dbg_reads, dbg_errors, dbg_imgerr, dbg_writes };
+    uint32_t p = ATARI_RAM + savmsc + 40 * 20;
+    for (int i = 0; i < 12; i++) {
+        for (int n = 3; n >= 0; n--) {
+            if (i == 1 && n > 0) continue;
+            if (i == 3 && n > 0) continue;
+            uint8_t d = (v[i] >> (4 * n)) & 15;
+            *(volatile uint8_t *)(p++) = d < 10 ? 0x10 + d : 0x21 + d - 10;
+        }
+        *(volatile uint8_t *)(p++) = 0;
+    }
 }
 
 // The PBI disk: the 6502 asks for a sector by flipping $D1FE, we answer inside the PBI ROM.
@@ -513,6 +539,7 @@ static void pbi_poll(void) {
     if (!pbi_on || !core_running()) return;
     uint8_t req = (reg_video_opts >> 8) & 1;
     if (req == pbi_done) return;
+    dbg_pbi++;
     uint32_t w0 = *(volatile uint32_t *)(ATARI_RAM + 0x0300);     // DDEVIC DUNIT DCOMND DSTATS
     uint32_t w2 = *(volatile uint32_t *)(ATARI_RAM + 0x0308);     // DBYTLO DBYTHI DAUX1 DAUX2
     uint8_t cmd = (w0 >> 16) & 0xff, res = 0;
@@ -555,6 +582,7 @@ static void handle_mounts(void) {
     uint32_t flags = reg_sd_mnt & 0x3F;
     if (!flags) return;
     reg_sd_mnt = flags;                                // clear what we are about to handle
+    dbg_mnt = (dbg_mnt & 0xFF00) + 0x100 + flags;
     for (int i = 0; i < 6; i++) {
         if (!(flags & (1u << i))) continue;
         img_size[i] = reg_sd_size(i);
@@ -602,6 +630,7 @@ int main(void) {
     for (;;) {
         sio_poll();
         handle_mounts();
+        dbg_show();
         if (reg_core_ctl & 4) cold_boot(false);       // the menu's "Cold start"
     }
 }
