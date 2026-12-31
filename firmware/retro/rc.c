@@ -25,6 +25,7 @@
 #define reg_siocmd_b    REG(0x020000b0)
 #define reg_video_opts  REG(0x020000b4)
 #define reg_core_ctl    REG(0x020000c4)   // R: [0] hold [1] core running [2] cold request; W: [0] hold, [1] clear cold request
+#define reg_dbg         REG(0x020000c8)
 #define reg_sd_cmd      REG(0x02000100)
 #define reg_sd_sector   REG(0x02000104)
 #define reg_sd_stat     REG(0x02000108)
@@ -139,6 +140,8 @@ static uint32_t xex_len;
 static uint8_t  sio_sector_buf[256];
 static uint8_t  sio_cmd_buf[5];
 static uint8_t  pbi_on, pbi_done;
+static uint32_t dbgw;
+#define DBG(b) do { dbgw |= (b); reg_dbg = dbgw; } while (0)
 static uint16_t dbg_reads, dbg_writes, dbg_errors;
 static uint16_t dbg_mnt, dbg_cmd, dbg_last, dbg_pbi;
 
@@ -442,9 +445,9 @@ static void sio_process_command(void) {
             delay_us(250);
             for (int i = 0; i < sector_len; i++) sio_tx_byte(sio_sector_buf[i]);
             sio_tx_byte(sum); sio_wait_tx_empty();
-            dbg_reads++;
+            dbg_reads++; DBG(0x200);
         } else {
-            dbg_errors++;
+            dbg_errors++; DBG(0x400);
             delay_us(250); sio_tx_byte(0x45);
         }
         break;
@@ -459,7 +462,7 @@ static void sio_process_command(void) {
             delay_us(250); sio_tx_byte(0x41); sio_wait_tx_empty();
             int wr = atr_write_sector(slot, sector, sio_sector_buf, sector_len);
             delay_us(250);
-            if (wr == 0) { sio_tx_byte(0x43); dbg_writes++; }
+            if (wr == 0) { sio_tx_byte(0x43); dbg_writes++; DBG(0x800); }
             else         { sio_tx_byte(0x45); dbg_errors++; }
         } else {
             dbg_errors++;
@@ -505,6 +508,7 @@ static void sio_poll_hwcapture(void) {
     sio_cmd_buf[4] = b & 0xff;
     reg_siocmd_b = 0;
     while (!sio_rx_empty()) (void)reg_sio_rx;
+    DBG(0x80);
     dbg_cmd++; dbg_last = (sio_cmd_buf[0] << 8) | sio_cmd_buf[1];
     sio_process_command();
     while (!sio_rx_empty()) (void)reg_sio_rx;
@@ -516,8 +520,10 @@ static void dbg_show(void) {
     static uint32_t last, beat;
     if (millis() - last < 250) return;
     last = millis();
+    dbgw ^= 0x80000000u; reg_dbg = dbgw;
     if (!core_running()) return;
     uint16_t savmsc = *(volatile uint8_t *)(ATARI_RAM + 0x58) | (*(volatile uint8_t *)(ATARI_RAM + 0x59) << 8);
+    if (savmsc >= 0x600) DBG(0x1000);
     if (savmsc < 0x600) return;
     uint16_t v[12] = { (uint16_t)beat++, (uint16_t)(reg_core_ctl & 7), dbg_mnt, (uint16_t)atr_mounted[0], (uint16_t)(img_size[0] >> 8),
                        dbg_cmd, dbg_last, dbg_pbi, dbg_reads, dbg_errors, dbg_imgerr, dbg_writes };
@@ -539,7 +545,7 @@ static void pbi_poll(void) {
     if (!pbi_on || !core_running()) return;
     uint8_t req = (reg_video_opts >> 8) & 1;
     if (req == pbi_done) return;
-    dbg_pbi++;
+    dbg_pbi++; DBG(0x100);
     uint32_t w0 = *(volatile uint32_t *)(ATARI_RAM + 0x0300);     // DDEVIC DUNIT DCOMND DSTATS
     uint32_t w2 = *(volatile uint32_t *)(ATARI_RAM + 0x0308);     // DBYTLO DBYTHI DAUX1 DAUX2
     uint8_t cmd = (w0 >> 16) & 0xff, res = 0;
@@ -581,6 +587,7 @@ static void sio_poll(void) {
 static void handle_mounts(void) {
     uint32_t flags = reg_sd_mnt & 0x3F;
     if (!flags) return;
+    DBG(0x20 | (flags << 16));
     reg_sd_mnt = flags;                                // clear what we are about to handle
     dbg_mnt = (dbg_mnt & 0xFF00) + 0x100 + flags;
     for (int i = 0; i < 6; i++) {
@@ -591,7 +598,7 @@ static void handle_mounts(void) {
     bool boot = false, boot_xex = false;
     for (int i = 0; i < 4; i++) {
         if (!(flags & (1u << i))) continue;
-        mount_atr(i);
+        if (mount_atr(i) == 0 && atr_mounted[i]) DBG(0x40);
         if (i == 0) boot = true;
     }
     if (flags & (1u << SRC_CART)) {
@@ -607,11 +614,13 @@ static void handle_mounts(void) {
 }
 
 int main(void) {
+    DBG(1);
     sio_init();
     core_hold(0);
     reg_cart_mode = 0;
     // the PBI ROM (SDRAM 0x1F2000, between BASIC and the OS) needs the core running for DMA
     wait_core(20000);
+    if (core_running()) DBG(2);
     pbi_on = 0;
     if (core_running()) {
         for (uint32_t i = 0; i < PBI_ROM_BYTES; i += 4) {
@@ -623,10 +632,13 @@ int main(void) {
             }
             *(volatile uint32_t *)(PBI_ROM + i) = v;
         }
+        DBG(4);
         pbi_on = 1;
         reg_video_opts = 0x10;                         // PBI disk present
         cold_boot(false);
+        DBG(8);
     }
+    DBG(16);
     for (;;) {
         sio_poll();
         handle_mounts();

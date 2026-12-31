@@ -48,6 +48,7 @@ module rv_sys #(
     output reg  [7:0]  cart_mode,
     output reg         pbi_en,
     input  wire        pbi_req,
+    output reg  [31:0] dbg_reg,           // firmware debug word, drawn as boxes on the picture
     output reg         core_hold,         // firmware holds the Atari core in reset
     output reg  [7:0]  virt_mod,
     output reg  [7:0]  virt_key1,
@@ -99,6 +100,7 @@ wire a_siocmd_a = io_sel && mem_addr[11:0] == 12'h0ac;
 wire a_siocmd_b = io_sel && mem_addr[11:0] == 12'h0b0;
 wire a_vopts    = io_sel && mem_addr[11:0] == 12'h0b4;
 wire a_corectl  = io_sel && mem_addr[11:0] == 12'h0c4;
+wire a_dbg      = io_sel && mem_addr[11:0] == 12'h0c8;
 wire a_sd_cmd   = io_sel && mem_addr[11:0] == 12'h100;
 wire a_sd_sect  = io_sel && mem_addr[11:0] == 12'h104;
 wire a_sd_stat  = io_sel && mem_addr[11:0] == 12'h108;
@@ -159,8 +161,14 @@ always @(posedge clk) pbi_req_s <= {pbi_req_s[0], pbi_req};
 always @(posedge clk) begin
     if (!resetn) begin
         cart_mode <= 8'h00; pbi_en <= 1'b0; core_hold <= 1'b1;
-        virt_mod <= 8'h00; virt_key1 <= 8'h00;
+        virt_mod <= 8'h00; virt_key1 <= 8'h00; dbg_reg <= 32'd0;
     end else begin
+        if (a_dbg && wr) begin
+            if (mem_wstrb[0]) dbg_reg[7:0]   <= mem_wdata[7:0];
+            if (mem_wstrb[1]) dbg_reg[15:8]  <= mem_wdata[15:8];
+            if (mem_wstrb[2]) dbg_reg[23:16] <= mem_wdata[23:16];
+            if (mem_wstrb[3]) dbg_reg[31:24] <= mem_wdata[31:24];
+        end
         if (a_vkbd0 && wr) begin
             if (mem_wstrb[0]) virt_mod  <= mem_wdata[7:0];
             if (mem_wstrb[1]) virt_key1 <= mem_wdata[15:8];
@@ -314,7 +322,7 @@ end
 
 // ── bus ready / read data ─────────────────────────────────────────────────────────────────
 wire reg_sel = a_time || a_cycle || a_id || a_vkbd0 || a_cart || a_siocmd_a || a_siocmd_b ||
-               a_vopts || a_corectl || a_sd_cmd || a_sd_sect || a_sd_stat || a_sd_mnt || a_sd_size ||
+               a_vopts || a_corectl || a_dbg || a_sd_cmd || a_sd_sect || a_sd_stat || a_sd_mnt || a_sd_size ||
                a_wbuf;
 reg rbuf_ready;
 always @(posedge clk) rbuf_ready <= a_rbuf && !rbuf_ready;

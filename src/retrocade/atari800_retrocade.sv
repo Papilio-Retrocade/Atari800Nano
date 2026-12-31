@@ -216,6 +216,7 @@ atari_rom_loader loader (
 // ── Core reset: held while the clocks start, the SDRAM initialises, a ROM is copied or the menu resets ──
 // (asserted asynchronously, released synchronously on clk_core)
 wire rv_core_hold;
+wire [31:0] rv_dbg;
 wire core_reset_n_raw = hw_reset_n && sdram_client_n && !rom_loading && !sys_reset && !sys_cold && !rv_core_hold;
 always @(posedge clk_core or negedge core_reset_n_raw) begin
     if (!core_reset_n_raw) begin
@@ -307,7 +308,7 @@ rv_sys #(.FREQ(28_687_500)) rv (
     .sio_reg_sel(sio_reg_sel), .sio_reg_addr(sio_reg_addr), .sio_reg_wdata(sio_reg_wdata),
     .sio_reg_wr(sio_reg_wr), .sio_reg_rdata(sio_reg_rdata), .sio_reg_en(sio_reg_en),
     .siocmd_bytes(siocmd_bytes), .siocmd_status(siocmd_status), .siocmd_seq(siocmd_seq), .siocmd_ack(siocmd_ack),
-    .cart_mode(rv_cart_mode), .pbi_en(rv_pbi_en), .pbi_req(pbi_req_core), .core_hold(rv_core_hold),
+    .dbg_reg(rv_dbg), .cart_mode(rv_cart_mode), .pbi_en(rv_pbi_en), .pbi_req(pbi_req_core), .core_hold(rv_core_hold),
     .virt_mod(rv_virt_mod), .virt_key1(rv_virt_key1),
     .sd_rstart(sd_rd), .sd_wstart(sd_wr), .sd_sector(sd_lba),
     .sd_busy(sd_busy), .sd_done(sd_done), .sd_outen(sd_outen), .sd_outaddr(sd_outaddr),
@@ -478,13 +479,25 @@ reg [1:0] osd_stat_s = 2'b00;
 always @(posedge clk_core) osd_stat_s <= {osd_stat_s[0], osd_status};
 assign osd_active_core = osd_stat_s[1];
 
+// debug boxes: 32 bits of the firmware's debug word as 16x16 boxes along the top of the picture
+reg [11:0] dbx = 12'd0, dby = 12'd0;
+reg        dbde_q = 1'b0, dbvs_q = 1'b0;
+always @(posedge clk_pix) begin
+    dbde_q <= hdmi_de; dbvs_q <= hdmi_vs;
+    if (!hdmi_de) dbx <= 12'd0; else dbx <= dbx + 12'd1;
+    if (dbde_q && !hdmi_de) dby <= dby + 12'd1;
+    if (dbvs_q != hdmi_vs) dby <= 12'd0;
+end
+wire       dbox_on = hdmi_de && dby < 12'd16 && dbx < 12'd512 && dbx[3:0] != 4'd15 && dby[3:0] != 4'd15;
+wire       dbox_bit = rv_dbg[dbx[8:4]];
+
 // hs/vs/de follow the pixels through the OSD (its output is registered): align them with one register
 reg [7:0] out_r = 8'd0, out_g = 8'd0, out_b = 8'd0;
 reg       out_hs = 1'b0, out_vs = 1'b0, out_de = 1'b0;
 always @(posedge clk_pix) begin
-    out_r  <= {osd_r6, osd_r6[5:4]};
-    out_g  <= {osd_g6, osd_g6[5:4]};
-    out_b  <= {osd_b6, osd_b6[5:4]};
+    out_r  <= dbox_on ? (dbox_bit ? 8'hFF : 8'h30) : {osd_r6, osd_r6[5:4]};
+    out_g  <= dbox_on ? (dbox_bit ? 8'hFF : 8'h00) : {osd_g6, osd_g6[5:4]};
+    out_b  <= dbox_on ? (dbox_bit ? 8'hFF : 8'h00) : {osd_b6, osd_b6[5:4]};
     out_hs <= hdmi_hs;
     out_vs <= hdmi_vs;
     out_de <= hdmi_de;
