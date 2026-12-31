@@ -132,17 +132,15 @@ atari_sysctrl sysctrl (
 // SD card (sources 0-3 D1-D4, 4 cartridge, 5 XEX, 6 OS ROM, 7 BASIC ROM)
 wire [7:0]  sd_img_mounted;
 wire [63:0] sd_img_size;
-wire [7:0]  sd_rd;
-wire [7:0]  sd_wr = 8'd0;
+wire [7:0]  sd_rd, sd_wr;
 wire [31:0] sd_lba;
+wire [7:0]  sd_inbyte;
 wire [2:0]  sd_rsrc;
 wire        sd_busy, sd_done, sd_outen;
 wire [8:0]  sd_outaddr;
 wire [7:0]  sd_outbyte;
 
 // disk/cart/XEX sector reads are added in a later stage; the ROM images arrive through the upload FIFO
-assign sd_rd  = 8'd0;
-assign sd_lba = 32'd0;
 
 wire        rom_sel_strobe, rom_accepted, rom_data_avail, rom_data_strobe;
 wire [2:0]  rom_selected;
@@ -158,7 +156,7 @@ sd_card #(.CLK_DIV(3'd1), .IMAGE_FIFO_BITS(9)) sd_card_inst (
     .rom_image_accepted(rom_accepted), .rom_image_data_available(rom_data_avail),
     .rom_image_data(rom_data), .rom_image_data_strobe(rom_data_strobe),
     .rstart(sd_rd), .wstart(sd_wr), .rsector(sd_lba), .rsrc(sd_rsrc), .rbusy(sd_busy), .rdone(sd_done),
-    .inbyte(8'd0), .outen(sd_outen), .outaddr(sd_outaddr), .outbyte(sd_outbyte)
+    .inbyte(sd_inbyte), .outen(sd_outen), .outaddr(sd_outaddr), .outbyte(sd_outbyte)
 );
 
 // ── SDRAM: Mark Watson's 16 bit controller, the core's bus straight onto it ──────────────────
@@ -217,7 +215,8 @@ atari_rom_loader loader (
 
 // ── Core reset: held while the clocks start, the SDRAM initialises, a ROM is copied or the menu resets ──
 // (asserted asynchronously, released synchronously on clk_core)
-wire core_reset_n_raw = hw_reset_n && sdram_client_n && !rom_loading && !sys_reset && !sys_cold;
+wire rv_core_hold;
+wire core_reset_n_raw = hw_reset_n && sdram_client_n && !rom_loading && !sys_reset && !sys_cold && !rv_core_hold;
 always @(posedge clk_core or negedge core_reset_n_raw) begin
     if (!core_reset_n_raw) begin
         core_rst_s1 <= 1'b0;
@@ -262,6 +261,59 @@ wire [4:0] pad1_n = to_stick_n(cfg_joy_swap ? joystick1 : joystick0);
 wire [4:0] pad2_n = to_stick_n(cfg_joy_swap ? joystick0 : joystick1);
 wire [4:0] joy1_to_core = osd_active_core ? 5'b11111 : pad1_n;
 wire [4:0] joy2_to_core = osd_active_core ? 5'b11111 : pad2_n;
+
+// ── Drive controller: PicoRV32 + SIO disk handler ───────────────────────────────────────────
+wire        sio_rx_data_in;        // the drive's transmit line, the Atari's receive line
+wire        enable_179_early;
+wire        pbi_req_core;
+wire        dma_fetch, dma_read, dma_ready;
+wire [25:0] dma_addr;
+wire [7:0]  dma_wdata;
+wire [31:0] dma_memory_data;
+wire [7:0]  rv_cart_mode, rv_virt_mod, rv_virt_key1;
+wire        rv_pbi_en;
+
+wire        sio_reg_sel, sio_reg_wr, sio_reg_en;
+wire [4:0]  sio_reg_addr;
+wire [7:0]  sio_reg_wdata;
+wire [15:0] sio_reg_rdata;
+wire [39:0] siocmd_bytes;
+wire [7:0]  siocmd_status, siocmd_seq;
+wire        siocmd_ack;
+
+sio_handler sio_inst (
+    .CLK(clk_core),
+    .ADDR(sio_reg_addr),
+    .CPU_DATA_IN(sio_reg_wdata),
+    .EN(sio_reg_en),
+    .WR_EN(sio_reg_wr),
+    .RESET_N(hw_reset_n),
+    .POKEY_ENABLE(enable_179_early),
+    .SIO_DATA_IN(sio_rx_data_in),
+    .SIO_COMMAND(sio_command),
+    .SIO_DATA_OUT(sio_txd),
+    .SIO_CLK_OUT(sio_clk_out),
+    .DATA_OUT(sio_reg_rdata),
+    .SIO_CMD_BYTES(siocmd_bytes),
+    .SIO_CMD_STATUS(siocmd_status),
+    .SIO_CMD_SEQ(siocmd_seq),
+    .SIO_CMD_ACK(siocmd_ack)
+);
+
+rv_sys #(.FREQ(28_687_500)) rv (
+    .clk(clk_core), .resetn(hw_reset_n), .core_running(core_reset_n), .cold_req_in(sys_cold),
+    .dma_fetch(dma_fetch), .dma_read(dma_read), .dma_addr(dma_addr), .dma_wdata(dma_wdata),
+    .dma_ready(dma_ready), .dma_rdata(dma_memory_data[7:0]),
+    .sio_reg_sel(sio_reg_sel), .sio_reg_addr(sio_reg_addr), .sio_reg_wdata(sio_reg_wdata),
+    .sio_reg_wr(sio_reg_wr), .sio_reg_rdata(sio_reg_rdata), .sio_reg_en(sio_reg_en),
+    .siocmd_bytes(siocmd_bytes), .siocmd_status(siocmd_status), .siocmd_seq(siocmd_seq), .siocmd_ack(siocmd_ack),
+    .cart_mode(rv_cart_mode), .pbi_en(rv_pbi_en), .pbi_req(pbi_req_core), .core_hold(rv_core_hold),
+    .virt_mod(rv_virt_mod), .virt_key1(rv_virt_key1),
+    .sd_rstart(sd_rd), .sd_wstart(sd_wr), .sd_sector(sd_lba),
+    .sd_busy(sd_busy), .sd_done(sd_done), .sd_outen(sd_outen), .sd_outaddr(sd_outaddr),
+    .sd_outbyte(sd_outbyte), .sd_inbyte(sd_inbyte),
+    .image_mounted(sd_img_mounted), .image_size(sd_img_size)
+);
 
 // ── Atari core ─────────────────────────────────────────────────────────────────────────────
 wire [2:0] ram_sel_core = cfg_ram;     // quasi static, same clock
@@ -311,7 +363,7 @@ atari800core_simple_sdram #(
     .KEYBOARD_SCAN              (keyboard_scan),
 
     .SIO_COMMAND                (sio_command),
-    .SIO_RXD                    (1'b1),
+    .SIO_RXD                    (sio_rx_data_in),
     .SIO_TXD                    (sio_txd),
     .SIO_CLOCK                  (sio_clk_out),
     .SIO_CLOCK_IN               (1'b1),
@@ -319,12 +371,12 @@ atari800core_simple_sdram #(
     .SIO_IRQ                    (1'b1),
     .SIO_MOTOR                  (sio_motor),
     .TAPE_AUDIO                 (8'h00),
-    .ENABLE_179_EARLY           (),
+    .ENABLE_179_EARLY           (enable_179_early),
     .PORTA_OUT_EXP              (),
 
     .CONSOL_START               (consol_start),
     .CONSOL_SELECT              (consol_select),
-    .CONSOL_OPTION              (consol_option | cfg_basic_off),
+    .CONSOL_OPTION              (consol_option | cfg_basic_off | (rv_virt_key1 == 8'h41)),
 
     .SDRAM_REQUEST              (core_sdram_req),
     .SDRAM_REQUEST_COMPLETE     (core_sdram_req_complete),
@@ -338,23 +390,23 @@ atari800core_simple_sdram #(
     .SDRAM_8BIT_WRITE_ENABLE    (core_sdram_8),
     .SDRAM_REFRESH              (core_sdram_refresh),
 
-    .DMA_FETCH                  (1'b0),
-    .DMA_READ_ENABLE            (1'b0),
+    .DMA_FETCH                  (dma_fetch),
+    .DMA_READ_ENABLE            (dma_read),
     .DMA_32BIT_WRITE_ENABLE     (1'b0),
     .DMA_16BIT_WRITE_ENABLE     (1'b0),
-    .DMA_8BIT_WRITE_ENABLE      (1'b0),
-    .DMA_ADDR                   (26'd0),
-    .DMA_WRITE_DATA             (32'd0),
-    .MEMORY_READY_DMA           (),
-    .DMA_MEMORY_DATA            (),
+    .DMA_8BIT_WRITE_ENABLE      (1'b1),
+    .DMA_ADDR                   (dma_addr),
+    .DMA_WRITE_DATA             ({24'd0, dma_wdata}),
+    .MEMORY_READY_DMA           (dma_ready),
+    .DMA_MEMORY_DATA            (dma_memory_data),
 
     .RAM_SELECT                 (ram_sel_core),
     .PAL                        (1'b0),
     .CLIP_SIDES                 (1'b0),
     .RESET_RNMI                 (1'b0),
     .ATARI800MODE               (1'b0),
-    .PBI_ROM_MODE               (1'b0),
-    .PBI_DISK_REQ               (),
+    .PBI_ROM_MODE               (rv_pbi_en),
+    .PBI_DISK_REQ               (pbi_req_core),
     .XEX_LOADER_MODE            (1'b0),
     .RTC                        (65'd0),
     .VBXE_SWITCH                (1'b0),
@@ -365,7 +417,7 @@ atari800core_simple_sdram #(
     .VBXE_PALETTE_COLOR         (7'd0),
     .HALT                       (1'b0),
     .THROTTLE_COUNT_6502        (6'd0),
-    .emulated_cartridge_select  (8'd0),
+    .emulated_cartridge_select  (rv_cart_mode),
     .emulated_cartridge2_select (8'd0),
     .EMU_FLASH_REQUEST          (),
     .EMU_FLASH_SLAVE            (),

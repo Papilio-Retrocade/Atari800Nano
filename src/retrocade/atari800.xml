@@ -32,12 +32,12 @@
   </actions>
 
   <menu label="Atari 800XL">
-    <fileselector label="Disk D1" ext="atr;xfd" index="0" dir="/roms/atari800" action="cold_hide"/>
-    <fileselector label="Disk D2" ext="atr;xfd" index="1" dir="/roms/atari800"/>
-    <fileselector label="Disk D3" ext="atr;xfd" index="2" dir="/roms/atari800"/>
-    <fileselector label="Disk D4" ext="atr;xfd" index="3" dir="/roms/atari800"/>
-    <fileselector label="Cartridge" ext="car;rom" index="4" dir="/roms/atari800" action="cold_hide"/>
-    <fileselector label="XEX program" ext="xex" index="5" dir="/roms/atari800" action="cold_hide"/>
+    <fileselector label="Disk D1" ext="atr;xfd" index="0" action="hide"/>
+    <fileselector label="Disk D2" ext="atr;xfd" index="1"/>
+    <fileselector label="Disk D3" ext="atr;xfd" index="2"/>
+    <fileselector label="Disk D4" ext="atr;xfd" index="3"/>
+    <fileselector label="Cartridge" ext="car;rom" index="4" action="hide"/>
+    <fileselector label="XEX program" ext="xex" index="5" action="hide"/>
     <menu label="Settings">
       <list label="Memory:" id="M" default="1">
         <listentry label="64 KB" value="0"/>

@@ -12,6 +12,7 @@ create_project -name {atari800_retrocade} -dir "$tang_dir/impl" -pn GW2A-LV18PG2
 # hex files the sources read with $readmemh
 file mkdir "$tang_dir/impl/atari800_retrocade"
 file copy -force "$rc_dir/atari800_xml.hex" "$tang_dir/impl/atari800_retrocade/"
+foreach n {0 1 2 3} { file copy -force "$rc_dir/fw_lane$n.hex" "$tang_dir/impl/atari800_retrocade/" }
 
 add_file "$rtl_dir/common/a8core/atari800core.vhd"
 add_file "$rtl_dir/common/a8core/atari800core_simple_sdram.vhd"
@@ -76,6 +77,12 @@ add_file "$rtl_dir/common/components/sdram_statemachine.vhdl"
 add_file "$rc_dir/rpll_108m.v"
 add_file "$rc_dir/rpll_287m.v"
 add_file "$rc_dir/hdmi_audio_out.sv"
+add_file "$rtl_dir/common/sioemu/sio_handler.vhdl"
+add_file "$src_dir/fifo_transmit.vhd"
+add_file "$src_dir/fifo_receive.vhd"
+add_file "$src_dir/picorv32.v"
+add_file "$src_dir/fw_bram.v"
+add_file "$rc_dir/rv_sys.v"
 add_file "$rc_dir/atari_sysctrl.v"
 add_file "$rc_dir/atari_rom_loader.sv"
 add_file "$rc_dir/hid_keys.sv"
