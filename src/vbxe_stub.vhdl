@@ -81,7 +81,7 @@ begin
     memac_check            <= '0';
     memac_data_out         <= (others => '0');
     memac_request_complete <= '0';
-    memac_dma_enable       <= '0';
+    memac_dma_enable       <= '1';   -- Retrocade: no VBXE, the RISC-V DMA bridge must not be gated
     irq_n                  <= '1';
     gtia_highres_mod       <= gtia_highres;
     gtia_active_hr_mod     <= gtia_active_hr;

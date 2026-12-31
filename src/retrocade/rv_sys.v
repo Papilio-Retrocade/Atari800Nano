@@ -260,7 +260,9 @@ reg [31:0] d_rdata;
 reg        d_ready;
 reg [6:0]  d_wait;
 reg [25:0] d_base;
-wire [25:0] d_phys = mem_addr[22] ? (26'h800000 | {4'b0, mem_addr[21:0]}) : {5'b0, mem_addr[20:0]};
+// the core's address decoder: < 0x40000 is the Atari CPU view, raw SDRAM needs bit 25 set
+wire [23:0] d_p    = mem_addr[22] ? (24'h800000 | {2'b0, mem_addr[21:0]}) : {3'b0, mem_addr[20:0]};
+wire [25:0] d_phys = (d_p < 24'h040000) ? {2'b0, d_p} : (26'h2000000 | {2'b0, d_p});
 
 always @(posedge clk) begin
     d_ready <= 1'b0;
