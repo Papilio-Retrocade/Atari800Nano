@@ -143,6 +143,7 @@ static uint8_t  pbi_on, pbi_done;
 static uint32_t dbgw;
 #define DBG(b) do { dbgw |= (b); reg_dbg = dbgw; } while (0)
 static uint16_t dbg_reads, dbg_writes, dbg_errors;
+static uint16_t dbg_pcmd, dbg_psec, dbg_pres;
 static uint16_t dbg_mnt, dbg_cmd, dbg_last, dbg_pbi;
 
 static int mount_atr(int slot) {
@@ -342,6 +343,13 @@ static void cold_boot(bool hold_option) {
     delay_ms(1);
     pbi_done = 0;
     core_hold(0);
+    if (pbi_on) {                                      // the core's request bit restarts at 0: so must the ROM's served bit
+        wait_core(100);
+        uint8_t r = (reg_video_opts >> 8) & 1;             // idle state: served bit == request bit, whatever the core did on reset
+        pbi_done = r;
+        *(volatile uint8_t *)(PBI_ROM + PBI_P_DONE) = r;
+        *(volatile uint8_t *)(PBI_ROM + PBI_P_RESULT) = 0;
+    }
     if (hold_option) {
         wait_core(2000);
         // keep serving boot sector reads while OPTION is held
@@ -525,10 +533,11 @@ static void dbg_show(void) {
     uint16_t savmsc = *(volatile uint8_t *)(ATARI_RAM + 0x58) | (*(volatile uint8_t *)(ATARI_RAM + 0x59) << 8);
     if (savmsc >= 0x600) DBG(0x1000);
     if (savmsc < 0x600) return;
-    uint16_t v[12] = { (uint16_t)beat++, (uint16_t)(reg_core_ctl & 7), dbg_mnt, (uint16_t)atr_mounted[0], (uint16_t)(img_size[0] >> 8),
-                       dbg_cmd, dbg_last, dbg_pbi, dbg_reads, dbg_errors, dbg_imgerr, dbg_writes };
+    uint16_t pk = (uint16_t)((*(volatile uint8_t *)(ATARI_RAM + 0x0600) << 8) | *(volatile uint8_t *)(ATARI_RAM + 0x02C8));
+    uint16_t v[16] = { (uint16_t)beat++, (uint16_t)(reg_core_ctl & 7), dbg_mnt, (uint16_t)atr_mounted[0], (uint16_t)(img_size[0] >> 8),
+                       dbg_cmd, dbg_last, dbg_pbi, dbg_reads, dbg_errors, dbg_imgerr, dbg_writes, dbg_pcmd, dbg_psec, dbg_pres, pk };
     uint32_t p = ATARI_RAM + savmsc + 40 * 20;
-    for (int i = 0; i < 12; i++) {
+    for (int i = 0; i < 16; i++) {
         for (int n = 3; n >= 0; n--) {
             if (i == 1 && n > 0) continue;
             if (i == 3 && n > 0) continue;
@@ -552,6 +561,7 @@ static void pbi_poll(void) {
     int slot = (int)((w0 >> 8) & 0xff) - 1;
     int len = (w2 & 0xff) | (((w2 >> 8) & 0xff) << 8);
     uint16_t sector = ((w2 >> 16) & 0xff) | (((w2 >> 24) & 0xff) << 8);
+    dbg_pcmd = (uint16_t)(((w0 & 0xff) << 8) | cmd); dbg_psec = sector;
     if ((w0 & 0xff) == 0x31 && slot >= 0 && slot < ATR_DRIVES && (atr_mounted[slot] || (slot == 0 && xex_active))) {
         uint8_t *buf = sio_sector_buf;
         int n = 0;
@@ -573,6 +583,7 @@ static void pbi_poll(void) {
             dbg_reads++;
         }
     }
+    dbg_pres = (uint16_t)((res << 8) | (len & 0xff));
     *(volatile uint8_t *)(PBI_ROM + PBI_P_RESULT) = res;
     pbi_done = req;
     *(volatile uint8_t *)(PBI_ROM + PBI_P_DONE) = req;

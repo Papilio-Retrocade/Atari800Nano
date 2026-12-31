@@ -27,7 +27,7 @@ code += asm(0xA2,0x00, 0x8A,0x49,0x5A,0x9D,0x80,0x06,0xE8,0xE0,0x80,0xD0,0xF5)
 code += dcb(0x52,100,0x0600)
 # compare first byte of read with $A5 marker (written by earlier boot): LDA $0600; CMP #$A5; BEQ persisted
 persisted_pos = len(code)
-code += asm(0xAD,0x00,0x06, 0xC9,0xA5, 0xF0,0x00)   # BEQ patched later
+code += asm(0xAD,0x00,0x06, 0xC9,0xA5, 0xD0,0x03, 0x4C,0x00,0x00)   # BNE over a JMP to 'persisted' (patched later)
 # first run: set marker $A5 in buffer $0680[0], write sector 100 from $0680, read back to $0600, compare
 code += asm(0xA9,0xA5,0x8D,0x80,0x06)
 code += dcb(0x57,100,0x0680)
@@ -47,8 +47,8 @@ pe_off = len(code)
 code += persisted
 code = bytearray(code)
 # patch BEQ persisted, BNE fail in compare loop
-beq_at = persisted_pos+6
-code[beq_at] = (pe_off - (persisted_pos+7)) & 255
+jmp_at = persisted_pos+7   # JMP opcode; target patched below
+code[jmp_at+1] = (0x706+pe_off)&255; code[jmp_at+2] = (0x706+pe_off)>>8
 # the compare BNE (offset 0x0B) jumps to fail: find position
 cmp_start = len(code)  # recompute: locate pattern
 idx = bytes(code).rfind(bytes([0xA2,0x00,0xBD,0x00,0x06]))
